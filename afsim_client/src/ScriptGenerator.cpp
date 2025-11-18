@@ -188,6 +188,7 @@ QString ScriptGenerator::buildStatesSection(const GraphScene &scene) const
     const auto nodes = scene.nodeEntries();
     const auto connections = scene.connectionEntries();
 
+    // 只生成Time节点，开始和结束节点仅用于验证
     for (const auto &node : nodes)
     {
         if (node.definition.category != NodeCategory::Time)
@@ -227,8 +228,16 @@ QString ScriptGenerator::buildTimeNodeBlock(const GraphScene::NodeEntry &node,
 
             switch (target->category)
             {
+            case NodeCategory::Start: {
+                // 不应该有连接到开始节点的情况
+                break;
+            }
+            case NodeCategory::End: {
+                // 连接到结束节点，不生成next_state
+                break;
+            }
             case NodeCategory::Action: {
-                const auto nextStates = buildNextStatesForAction(*target, connections, scene, node.definition.id);
+                const auto nextStates = buildNextStatesForAction(connection.to, *target, connections, scene, node.definition.id);
                 for (const auto &nextState : nextStates)
                 {
                     ts << "  next_state " << nextState << "\n";
@@ -238,7 +247,7 @@ QString ScriptGenerator::buildTimeNodeBlock(const GraphScene::NodeEntry &node,
                 break;
             }
             case NodeCategory::Condition: {
-                ts << buildConditionTransitions(*target, connections, scene);
+                ts << buildConditionTransitions(connection.to, *target, connections, scene);
                 break;
             }
             case NodeCategory::Time: {
@@ -289,6 +298,10 @@ QString ScriptGenerator::buildConditionTransitions(const QUuid &conditionNodeId,
     const QString exprForIf = expr.isEmpty() ? QStringLiteral("false") : expr;
     const auto outgoing = outgoingConnections(connections, conditionNodeId);
 
+    // 分离 Time 节点和 Action 节点的连接
+    QVector<const GraphScene::ConnectionEntry*> timeConnections;
+    QVector<const GraphScene::ConnectionEntry*> actionConnections;
+    
     for (const auto &connection : outgoing)
     {
         auto target = scene.definition(connection.to);
@@ -296,26 +309,49 @@ QString ScriptGenerator::buildConditionTransitions(const QUuid &conditionNodeId,
         {
             continue;
         }
-
-        if (target->category == NodeCategory::Action)
+        
+        if (target->category == NodeCategory::Time)
         {
-            const auto nextStates = buildNextStatesForAction(connection.to,
-                                                            *target,
-                                                            connections,
-                                                            scene,
-                                                            condition.defaultTarget.isEmpty() ? QString() : condition.defaultTarget);
-            for (const auto &nextState : nextStates)
-            {
-                ts << "  next_state " << nextState << "\n";
-                ts << "       if (" << exprForIf << ")\n";
-                ts << "       {\n";
-                ts << indentText(normalizeReturnLine(target->actionInvoke, QStringLiteral("return true;")), 11);
-                ts << "       }\n";
-                ts << "       return false;\n";
-                ts << "  end_next_state\n";
-            }
+            timeConnections.push_back(&connection);
         }
-        else if (target->category == NodeCategory::Time)
+        else if (target->category == NodeCategory::Action)
+        {
+            actionConnections.push_back(&connection);
+        }
+    }
+
+    // 处理 Action 节点连接
+    for (const auto *connection : actionConnections)
+    {
+        auto target = scene.definition(connection->to);
+        if (!target)
+        {
+            continue;
+        }
+
+        const auto nextStates = buildNextStatesForAction(connection->to,
+                                                        *target,
+                                                        connections,
+                                                        scene,
+                                                        condition.defaultTarget.isEmpty() ? QString() : condition.defaultTarget);
+        for (const auto &nextState : nextStates)
+        {
+            ts << "  next_state " << nextState << "\n";
+            ts << "       if (" << exprForIf << ")\n";
+            ts << "       {\n";
+            ts << indentText(normalizeReturnLine(target->actionInvoke, QStringLiteral("return true;")), 11);
+            ts << "       }\n";
+            ts << "       return false;\n";
+            ts << "  end_next_state\n";
+        }
+    }
+
+    // 处理 Time 节点连接：根据连接数量决定逻辑
+    if (timeConnections.size() == 1)
+    {
+        // 只有一个Time节点连接，直接返回条件判断结果
+        auto target = scene.definition(timeConnections[0]->to);
+        if (target)
         {
             ts << "  next_state " << target->id << "\n";
             if (expr.isEmpty())
@@ -324,9 +360,71 @@ QString ScriptGenerator::buildConditionTransitions(const QUuid &conditionNodeId,
             }
             else
             {
-                ts << "       return (" << expr << ");\n";
+                // 如果表达式已经包含函数调用的括号，直接使用；否则添加括号
+                QString returnExpr = expr;
+                if (!returnExpr.contains('('))
+                {
+                    returnExpr = returnExpr + "()";
+                }
+                ts << "       return " << returnExpr << ";\n";
             }
             ts << "  end_next_state\n";
+        }
+    }
+    else if (timeConnections.size() >= 2)
+    {
+        // 多个Time节点连接，第一个是true分支，第二个是false分支
+        auto trueTarget = scene.definition(timeConnections[0]->to);
+        auto falseTarget = scene.definition(timeConnections[1]->to);
+        
+        if (trueTarget)
+        {
+            ts << "  next_state " << trueTarget->id << "\n";
+            if (expr.isEmpty())
+            {
+                ts << "       return false;\n";
+            }
+            else
+            {
+                QString returnExpr = expr;
+                if (!returnExpr.contains('('))
+                {
+                    returnExpr = returnExpr + "()";
+                }
+                ts << "       return " << returnExpr << ";\n";
+            }
+            ts << "  end_next_state\n";
+        }
+        
+        if (falseTarget)
+        {
+            ts << "  next_state " << falseTarget->id << "\n";
+            if (expr.isEmpty())
+            {
+                ts << "       return true;\n";
+            }
+            else
+            {
+                QString returnExpr = expr;
+                if (!returnExpr.contains('('))
+                {
+                    returnExpr = returnExpr + "()";
+                }
+                ts << "       return !(" << returnExpr << ");\n";
+            }
+            ts << "  end_next_state\n";
+        }
+        
+        // 如果有更多连接，也处理它们（虽然这种情况比较少见）
+        for (int i = 2; i < timeConnections.size(); ++i)
+        {
+            auto target = scene.definition(timeConnections[i]->to);
+            if (target)
+            {
+                ts << "  next_state " << target->id << "\n";
+                ts << "       return false;\n";
+                ts << "  end_next_state\n";
+            }
         }
     }
 

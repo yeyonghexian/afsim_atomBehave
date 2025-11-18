@@ -19,6 +19,8 @@ inline constexpr char kNodeMimeType[] = "application/x-afsim-node";
 
 enum class NodeCategory
 {
+    Start,
+    End,
     Time,
     Condition,
     Action
@@ -67,6 +69,9 @@ public:
 
     QVector<NodeDefinition> nodes(NodeCategory category) const;
 
+    static NodeDefinition startNode();
+    static NodeDefinition endNode();
+
     QVector<VariableDefinition> variables() const { return m_variables; }
 
     QVector<ActionDefinition> actions() const { return m_actions; }
@@ -78,6 +83,8 @@ private:
 
 private:
     QString m_platformName;
+    QVector<NodeDefinition> m_startNodes;
+    QVector<NodeDefinition> m_endNodes;
     QVector<NodeDefinition> m_timeNodes;
     QVector<NodeDefinition> m_conditionNodes;
     QVector<NodeDefinition> m_actionNodes;

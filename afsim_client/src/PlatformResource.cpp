@@ -1,4 +1,4 @@
-#include "afsim_client/PlatformResource.hpp"
+﻿#include "afsim_client/PlatformResource.hpp"
 
 #include <QtCore/QJsonValue>
 #include <QtCore/QRegularExpression>
@@ -9,6 +9,8 @@ namespace afsim
 namespace
 {
 static const QHash<QString, NodeCategory> kCategoryLookup = {
+    {QStringLiteral("start"), NodeCategory::Start},
+    {QStringLiteral("end"), NodeCategory::End},
     {QStringLiteral("time"), NodeCategory::Time},
     {QStringLiteral("condition"), NodeCategory::Condition},
     {QStringLiteral("action"), NodeCategory::Action},
@@ -98,6 +100,10 @@ QString nodeCategoryToString(NodeCategory category)
 {
     switch (category)
     {
+    case NodeCategory::Start:
+        return QStringLiteral("start");
+    case NodeCategory::End:
+        return QStringLiteral("end");
     case NodeCategory::Time:
         return QStringLiteral("time");
     case NodeCategory::Condition:
@@ -151,7 +157,8 @@ bool PlatformResource::loadFromFile(QString const &path, QString *errorString)
     }
 
     const auto root = document.object();
-    m_platformName = root.value(QStringLiteral("platform")).toString(QStringLiteral("未命名平台"));
+    //m_platformName = root.value(QStringLiteral("platform")).toString(QStringLiteral("未命名平台"));
+    m_platformName = root.value(QStringLiteral("platform")).toString();
 
     const auto variables = root.value(QStringLiteral("variables")).toArray();
     for (auto entry : variables)
@@ -176,7 +183,7 @@ bool PlatformResource::loadFromFile(QString const &path, QString *errorString)
         action.signature = obj.value(QStringLiteral("signature")).toString();
         if (action.signature.isEmpty())
         {
-            action.signature = QStringLiteral("script bool %1()").arg(action.id);
+            action.signature = QString("script bool %1()").arg(action.id);
         }
         auto bodyValue = obj.value(QStringLiteral("body"));
         if (bodyValue.isArray())
@@ -236,13 +243,47 @@ bool PlatformResource::loadFromFile(QString const &path, QString *errorString)
         return false;
     }
 
+    // 添加内置的开始和结束节点
+    auto start = startNode();
+    auto end = endNode();
+    m_startNodes = {start};
+    m_endNodes = {end};
+    m_definitionIndex.insert(start.id, start);
+    m_definitionIndex.insert(end.id, end);
+
     return true;
+}
+
+NodeDefinition PlatformResource::startNode()
+{
+    NodeDefinition def;
+    def.id = QStringLiteral("__builtin_start");
+    def.display = QStringLiteral("开始");
+    def.category = NodeCategory::Start;
+    def.evaluationInterval = 0.0;
+    def.allowedNextCategories = {NodeCategory::Time};
+    return def;
+}
+
+NodeDefinition PlatformResource::endNode()
+{
+    NodeDefinition def;
+    def.id = QStringLiteral("__builtin_end");
+    def.display = QStringLiteral("结束");
+    def.category = NodeCategory::End;
+    def.evaluationInterval = 0.0;
+    def.allowedNextCategories = {};
+    return def;
 }
 
 QVector<NodeDefinition> PlatformResource::nodes(NodeCategory category) const
 {
     switch (category)
     {
+    case NodeCategory::Start:
+        return m_startNodes;
+    case NodeCategory::End:
+        return m_endNodes;
     case NodeCategory::Time:
         return m_timeNodes;
     case NodeCategory::Condition:
@@ -265,6 +306,8 @@ std::optional<NodeDefinition> PlatformResource::definitionById(QString const &id
 void PlatformResource::clear()
 {
     m_platformName.clear();
+    m_startNodes.clear();
+    m_endNodes.clear();
     m_timeNodes.clear();
     m_conditionNodes.clear();
     m_actionNodes.clear();

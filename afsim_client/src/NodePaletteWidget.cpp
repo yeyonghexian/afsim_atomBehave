@@ -1,4 +1,4 @@
-#include "afsim_client/NodePaletteWidget.hpp"
+﻿#include "afsim_client/NodePaletteWidget.hpp"
 
 #include <QtCore/QJsonDocument>
 #include <QtCore/QMimeData>
@@ -15,14 +15,18 @@ QString categoryLabel(NodeCategory category)
 {
     switch (category)
     {
+    case NodeCategory::Start:
+        return QStringLiteral("开始/结束");
+    case NodeCategory::End:
+        return QStringLiteral("结束");
     case NodeCategory::Time:
-        return QObject::tr("时间节点");
+        return QStringLiteral("时间节点");
     case NodeCategory::Condition:
-        return QObject::tr("条件节点");
+        return QStringLiteral("条件节点");
     case NodeCategory::Action:
-        return QObject::tr("原子行为节点");
+        return QStringLiteral("原子行为节点");
     }
-    return QObject::tr("未知");
+    return QStringLiteral("未知");
 }
 } // namespace
 
@@ -36,6 +40,9 @@ NodePaletteWidget::NodePaletteWidget(QWidget *parent)
     setEditTriggers(QAbstractItemView::NoEditTriggers);
     setIndentation(12);
     qRegisterMetaType<NodeDefinition>("afsim::NodeDefinition");
+    
+    // 初始化显示内置节点
+    rebuild();
 }
 
 void NodePaletteWidget::setResource(const PlatformResource &resource)
@@ -88,6 +95,23 @@ void NodePaletteWidget::mouseDoubleClickEvent(QMouseEvent *event)
 void NodePaletteWidget::rebuild()
 {
     clear();
+
+    // 添加内置的开始和结束节点
+    auto *builtinItem = new QTreeWidgetItem(this);
+    builtinItem->setText(0, QStringLiteral("开始/结束"));
+    builtinItem->setExpanded(true);
+    
+    auto startDef = PlatformResource::startNode();
+    auto *startChild = new QTreeWidgetItem(builtinItem);
+    startChild->setText(0, startDef.display);
+    startChild->setToolTip(0, startDef.id);
+    startChild->setData(0, Qt::UserRole, QVariant::fromValue(startDef));
+    
+    auto endDef = PlatformResource::endNode();
+    auto *endChild = new QTreeWidgetItem(builtinItem);
+    endChild->setText(0, endDef.display);
+    endChild->setToolTip(0, endDef.id);
+    endChild->setData(0, Qt::UserRole, QVariant::fromValue(endDef));
 
     auto addCategory = [&](NodeCategory category) {
         auto *parentItem = new QTreeWidgetItem(this);

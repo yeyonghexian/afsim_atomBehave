@@ -1,4 +1,4 @@
-#include "afsim_client/GraphScene.hpp"
+﻿#include "afsim_client/GraphScene.hpp"
 
 #include <QtCore/QMimeData>
 #include <QtCore/QPointer>
@@ -23,6 +23,10 @@ QColor nodeColor(NodeCategory category)
 {
     switch (category)
     {
+    case NodeCategory::Start:
+        return QColor(46, 125, 50);  // 深绿色
+    case NodeCategory::End:
+        return QColor(198, 40, 40);  // 深红色
     case NodeCategory::Time:
         return QColor(63, 81, 181);
     case NodeCategory::Condition:
@@ -72,7 +76,6 @@ GraphScene::GraphScene(QObject *parent)
     setItemIndexMethod(QGraphicsScene::NoIndex);
     setSceneRect(-2000, -2000, 4000, 4000);
     setBackgroundBrush(QColor(20, 20, 20));
-    setAcceptDrops(true);
 }
 
 void GraphScene::setResource(const PlatformResource &resource)
@@ -80,14 +83,14 @@ void GraphScene::setResource(const PlatformResource &resource)
     m_resource = resource;
     m_hasResource = true;
     clearGraph();
-    emit statusMessage(tr("资源载入成功：%1").arg(resource.platformName()));
+    emit statusMessage(QStringLiteral("资源载入成功：%1").arg(resource.platformName()));
 }
 
 QUuid GraphScene::addNode(const NodeDefinition &definition, QPointF position)
 {
     if (!m_hasResource)
     {
-        emit statusMessage(tr("请先加载资源"));
+        emit statusMessage(QStringLiteral("请先加载资源"));
         return {};
     }
 
@@ -113,7 +116,7 @@ QUuid GraphScene::addNode(const NodeDefinition &definition, QPointF position)
     m_itemIndex.insert(rect, id);
     m_itemIndex.insert(label, id);
 
-    emit statusMessage(tr("已添加节点：%1").arg(definition.display));
+    emit statusMessage(QStringLiteral("已添加节点：%1").arg(definition.display));
     notifyChange();
     return id;
 }
@@ -129,7 +132,7 @@ bool GraphScene::addConnection(const QUuid &from, const QUuid &to)
     {
         if (connection.from == from && connection.to == to)
         {
-            emit statusMessage(tr("已存在相同连线"));
+            emit statusMessage(QStringLiteral("已存在相同连线"));
             return false;
         }
     }
@@ -158,7 +161,7 @@ bool GraphScene::addConnection(const QUuid &from, const QUuid &to)
 
     refreshConnectionLines(from);
     refreshConnectionLines(to);
-    emit statusMessage(tr("连线成功：%1 -> %2").arg(sourceDef.display, targetDef.display));
+    emit statusMessage(QStringLiteral("连线成功：%1 -> %2").arg(sourceDef.display, targetDef.display));
     notifyChange();
     return true;
 }
@@ -258,23 +261,122 @@ bool GraphScene::validate(QStringList *errors) const
 
     if (!m_hasResource)
     {
-        err->append(tr("请先加载平台资源"));
+        err->append(QStringLiteral("请先加载平台资源"));
         return false;
     }
 
+    // 检查是否有开始和结束节点
+    QUuid startNodeId;
+    QUuid endNodeId;
     bool hasTimeNode = false;
-    for (const auto &node : m_nodes)
+    
+    for (auto it = m_nodes.constBegin(); it != m_nodes.constEnd(); ++it)
     {
-        if (node.definition.category == NodeCategory::Time)
+        const QUuid &nodeId = it.key();
+        const NodeVisual &node = it.value();
+        
+        if (node.definition.category == NodeCategory::Start)
+        {
+            startNodeId = nodeId;
+        }
+        else if (node.definition.category == NodeCategory::End)
+        {
+            endNodeId = nodeId;
+        }
+        else if (node.definition.category == NodeCategory::Time)
         {
             hasTimeNode = true;
-            break;
         }
+    }
+
+    if (startNodeId.isNull())
+    {
+        err->append(QStringLiteral("必须有一个开始节点"));
+    }
+
+    if (endNodeId.isNull())
+    {
+        err->append(QStringLiteral("必须有一个结束节点"));
     }
 
     if (!hasTimeNode)
     {
-        err->append(tr("至少需要一个时间节点"));
+        err->append(QStringLiteral("至少需要一个时间节点"));
+    }
+
+    // 检查开始节点后面是否接Time节点
+    if (!startNodeId.isNull())
+    {
+        bool hasTimeAfterStart = false;
+        for (const auto &connection : m_connections)
+        {
+            if (connection.from == startNodeId)
+            {
+                const auto &target = m_nodes.value(connection.to).definition;
+                if (target.category == NodeCategory::Time)
+                {
+                    hasTimeAfterStart = true;
+                    break;
+                }
+                else
+                {
+                    err->append(QStringLiteral("开始节点后面必须连接时间节点"));
+                }
+            }
+        }
+        if (!hasTimeAfterStart && !startNodeId.isNull())
+        {
+            bool hasOutgoing = false;
+            for (const auto &connection : m_connections)
+            {
+                if (connection.from == startNodeId)
+                {
+                    hasOutgoing = true;
+                    break;
+                }
+            }
+            if (!hasOutgoing)
+            {
+                err->append(QStringLiteral("开始节点必须连接到时间节点"));
+            }
+        }
+    }
+
+    // 检查结束节点前面是否是Time节点
+    if (!endNodeId.isNull())
+    {
+        bool hasTimeBeforeEnd = false;
+        for (const auto &connection : m_connections)
+        {
+            if (connection.to == endNodeId)
+            {
+                const auto &source = m_nodes.value(connection.from).definition;
+                if (source.category == NodeCategory::Time)
+                {
+                    hasTimeBeforeEnd = true;
+                }
+                else
+                {
+                    err->append(QStringLiteral("结束节点前面必须是时间节点"));
+                }
+            }
+        }
+        if (!hasTimeBeforeEnd && !endNodeId.isNull())
+        {
+            bool hasIncoming = false;
+            for (const auto &connection : m_connections)
+            {
+                if (connection.to == endNodeId)
+                {
+                    hasIncoming = true;
+                    break;
+                }
+            }
+            if (!hasIncoming)
+            {
+                err->append(QStringLiteral("结束节点必须有时间节点连接到它"));
+            }
+        }
     }
 
     bool ok = err->isEmpty();
@@ -285,7 +387,7 @@ bool GraphScene::validate(QStringList *errors) const
         const auto &target = m_nodes.value(connection.to).definition;
         if (!checkConnectionRules(source, target))
         {
-            err->append(tr("节点 %1 无法连接至 %2").arg(source.display, target.display));
+            err->append(QStringLiteral("节点 %1 无法连接至 %2").arg(source.display, target.display));
             ok = false;
         }
     }
@@ -343,7 +445,7 @@ void GraphScene::mousePressEvent(QGraphicsSceneMouseEvent *event)
     if (event->button() == Qt::RightButton && nodeId.isNull())
     {
         m_connectionStartId = QUuid();
-        emit statusMessage(tr("已取消连线"));
+        emit statusMessage(QStringLiteral("已取消连线"));
     }
 
     if (event->button() == Qt::RightButton && !nodeId.isNull())
@@ -351,7 +453,7 @@ void GraphScene::mousePressEvent(QGraphicsSceneMouseEvent *event)
         if (m_connectionStartId.isNull())
         {
             m_connectionStartId = nodeId;
-            emit statusMessage(tr("选择目标节点完成连线"));
+            emit statusMessage(QStringLiteral("选择目标节点完成连线"));
         }
         else if (nodeId != m_connectionStartId)
         {
@@ -375,7 +477,7 @@ void GraphScene::keyPressEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_Escape && !m_connectionStartId.isNull())
     {
         m_connectionStartId = QUuid();
-        emit statusMessage(tr("已取消连线"));
+        emit statusMessage(QStringLiteral("已取消连线"));
         event->accept();
         return;
     }
@@ -474,7 +576,7 @@ bool GraphScene::checkConnectionRules(const NodeDefinition &source,
     bool allowed = source.allowedNextCategories.contains(target.category);
     if (!allowed && error)
     {
-        *error = tr("%1 不允许连接至 %2").arg(source.display, target.display);
+        *error = QStringLiteral("%1 不允许连接至 %2").arg(source.display, target.display);
     }
     return allowed;
 }

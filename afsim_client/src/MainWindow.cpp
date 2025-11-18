@@ -1,4 +1,4 @@
-#include "afsim_client/MainWindow.hpp"
+﻿#include "afsim_client/MainWindow.hpp"
 
 #include "afsim_client/NodePaletteWidget.hpp"
 
@@ -54,25 +54,25 @@ void MainWindow::setupUi()
 
     auto *buttonRow = new QHBoxLayout();
     buttonRow->addStretch();
-    m_runButton = new QPushButton(tr("导出脚本"), central);
+    m_runButton = new QPushButton(QStringLiteral("导出脚本"), central);
     buttonRow->addWidget(m_runButton);
     layout->addLayout(buttonRow);
 
     setCentralWidget(central);
 
-    statusBar()->showMessage(tr("请加载资源文件"));
+    statusBar()->showMessage(QStringLiteral("请加载资源文件"));
 }
 
 void MainWindow::createMenus()
 {
-    auto *fileMenu = menuBar()->addMenu(tr("文件"));
-    m_actionLoadResource = fileMenu->addAction(tr("加载资源..."));
-    m_actionExportScript = fileMenu->addAction(tr("导出脚本..."));
-    m_actionClear = fileMenu->addAction(tr("清空画布"));
+    auto *fileMenu = menuBar()->addMenu(QStringLiteral("文件"));
+    m_actionLoadResource = fileMenu->addAction(QStringLiteral("加载资源..."));
+    m_actionExportScript = fileMenu->addAction(QStringLiteral("导出脚本..."));
+    m_actionClear = fileMenu->addAction(QStringLiteral("清空画布"));
     fileMenu->addSeparator();
-    fileMenu->addAction(tr("退出"), this, &QWidget::close);
+    fileMenu->addAction(QStringLiteral("退出"), this, &QWidget::close);
 
-    auto *resourceMenu = menuBar()->addMenu(tr("资源管理"));
+    auto *resourceMenu = menuBar()->addMenu(QStringLiteral("资源管理"));
     resourceMenu->addAction(m_actionLoadResource);
     resourceMenu->addAction(m_actionClear);
 }
@@ -99,7 +99,7 @@ bool MainWindow::loadResourceFile(const QString &path)
     QString error;
     if (!m_resource.loadFromFile(path, &error))
     {
-        QMessageBox::warning(this, tr("加载失败"), error);
+        //QMessageBox::warning(this, QStringLiteral("加载失败"), error);
         statusBar()->showMessage(error, 5000);
         return false;
     }
@@ -109,7 +109,7 @@ bool MainWindow::loadResourceFile(const QString &path)
     m_scene->setResource(m_resource);
     m_dirty = false;
 
-    statusBar()->showMessage(tr("资源加载成功：%1").arg(QFileInfo(path).fileName()), 5000);
+    statusBar()->showMessage(QStringLiteral("资源加载成功：%1").arg(QFileInfo(path).fileName()), 5000);
     updateWindowTitle();
     return true;
 }
@@ -118,9 +118,9 @@ void MainWindow::onLoadResource()
 {
     const QString startDir = QFileInfo(m_currentResourcePath).absolutePath();
     const QString filePath = QFileDialog::getOpenFileName(this,
-                                                          tr("选择平台资源"),
+                                                          QStringLiteral("选择平台资源"),
                                                           startDir,
-                                                          tr("JSON 资源 (*.json)"));
+                                                          QStringLiteral("JSON 资源 (*.json)"));
     if (filePath.isEmpty())
     {
         return;
@@ -136,14 +136,14 @@ void MainWindow::onExportScript()
     if (!m_scriptGenerator.generate(*m_scene, m_resource, &script, &errors))
     {
         const QString message = errors.join('\n');
-        QMessageBox::warning(this, tr("生成失败"), message.isEmpty() ? tr("请检查图形连线是否正确") : message);
+        QMessageBox::warning(this, QStringLiteral("生成失败"), message.isEmpty() ? QStringLiteral("请检查图形连线是否正确") : message);
         return;
     }
 
     const QString targetPath = QFileDialog::getSaveFileName(this,
-                                                            tr("导出 AFSim 脚本"),
+                                                            QStringLiteral("导出 AFSim 脚本"),
                                                             QStringLiteral("afsim_script.txt"),
-                                                            tr("Text Files (*.txt)")); 
+                                                            QStringLiteral("Text Files (*.txt)"));
     if (targetPath.isEmpty())
     {
         return;
@@ -152,14 +152,14 @@ void MainWindow::onExportScript()
     QFile file(targetPath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
     {
-        QMessageBox::warning(this, tr("保存失败"), tr("无法写入 %1").arg(targetPath));
+        QMessageBox::warning(this, QStringLiteral("保存失败"), QStringLiteral("无法写入 %1").arg(targetPath));
         return;
     }
 
     file.write(script.toUtf8());
     file.close();
 
-    statusBar()->showMessage(tr("脚本已导出：%1").arg(targetPath), 5000);
+    statusBar()->showMessage(QStringLiteral("脚本已导出：%1").arg(targetPath), 5000);
     m_dirty = false;
     updateWindowTitle();
 }
@@ -190,7 +190,7 @@ void MainWindow::clearGraph()
 
 void MainWindow::updateWindowTitle()
 {
-    QString title = tr("AFSim 云子模型客户端");
+    QString title = QStringLiteral("AFSim 云子模型客户端");
     if (!m_currentResourcePath.isEmpty())
     {
         title += QStringLiteral(" - %1").arg(QFileInfo(m_currentResourcePath).fileName());

@@ -37,19 +37,19 @@
         "id": "ready",
         "display": "准备",
         "evaluationInterval": 10,
-        "allowedNext": ["condition", "action"]
+        "allowedNext": ["condition", "action", "end"]
       },
       {
         "id": "state1",
         "display": "状态一",
         "evaluationInterval": 10,
-        "allowedNext": ["condition", "action"]
+        "allowedNext": ["condition", "action", "end"]
       },
       {
         "id": "state2",
         "display": "状态二",
         "evaluationInterval": 10,
-        "allowedNext": ["condition", "action"]
+        "allowedNext": ["condition", "action", "end"]
       }
     ],
     "condition": [
@@ -57,6 +57,12 @@
         "id": "targetReady",
         "display": "目标可见",
         "expression": "return PLATFORM.Sensor(\"radar\").HasTrack(target1);",
+        "allowedNext": ["action", "time"]
+      },
+      {
+        "id": "canFind",
+        "display": "能否发现",
+        "expression": "return canfind();",
         "allowedNext": ["action", "time"]
       }
     ],
