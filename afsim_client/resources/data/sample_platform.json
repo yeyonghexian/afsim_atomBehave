@@ -1,0 +1,78 @@
+{
+  "platform": "云子平台示例",
+  "variables": [
+    { "type": "double", "name": "fireRange", "value": "300000" },
+    { "type": "double", "name": "scanInterval", "value": "5" }
+  ],
+  "actions": [
+    {
+      "id": "fire",
+      "signature": "script bool fire(WsfLocalTrack target)",
+      "body": [
+        "if(PLATFORM.SlantRangeTo(target) < fireRange)",
+        "{",
+        "    if(PLATFORM.Weapon(\"missile\").FireSalvo(target, 1))",
+        "    {",
+        "        writeln(\"fire_succeed\");",
+        "        return true;",
+        "    }",
+        "    writeln(\"fire_fail\");",
+        "    return false;",
+        "}",
+        "return false;"
+      ]
+    },
+    {
+      "id": "search",
+      "signature": "script bool search()",
+      "body": [
+        "writeln(\"searching targets\");",
+        "return PLATFORM.Sensor(\"radar\").Enable();"
+      ]
+    }
+  ],
+  "nodes": {
+    "time": [
+      {
+        "id": "ready",
+        "display": "准备",
+        "evaluationInterval": 10,
+        "allowedNext": ["condition", "action"]
+      },
+      {
+        "id": "state1",
+        "display": "状态一",
+        "evaluationInterval": 10,
+        "allowedNext": ["condition", "action"]
+      },
+      {
+        "id": "state2",
+        "display": "状态二",
+        "evaluationInterval": 10,
+        "allowedNext": ["condition", "action"]
+      }
+    ],
+    "condition": [
+      {
+        "id": "targetReady",
+        "display": "目标可见",
+        "expression": "return PLATFORM.Sensor(\"radar\").HasTrack(target1);",
+        "allowedNext": ["action", "time"]
+      }
+    ],
+    "action": [
+      {
+        "id": "fireAction",
+        "display": "发射导弹",
+        "actionInvoke": "return fire(target1);",
+        "allowedNext": ["time"]
+      },
+      {
+        "id": "searchAction",
+        "display": "搜索",
+        "actionInvoke": "return search();",
+        "allowedNext": ["time"]
+      }
+    ]
+  }
+}

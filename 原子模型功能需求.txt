@@ -1,0 +1,59 @@
+先要写一个qt客户端代码，这个客户端要支持拖拽控件，这些控件要分为时间节点控件、条件控件、原子行为控件。这些控件可以支持连线，每个控件拖出来后是一个矩形 。
+控件具体由那些要根据这个控件是那个平台决定的 比如坦克支持的控件和飞机支持的控件不同 具体由那些控件根据json资源文件决定 这些json也需要你来给出例子
+客户端上面 应该有文件 资源管理  再下面的图表有运行
+运行过后会先检测控件连线是不是正常的，具体控件要连那些线由json支持 会生成对应的txt文件 这个txt文件的格式大概长这样 
+      script_variables
+         double fireRange = 300000;
+      end_script_variables
+      
+      script bool fire(WsfLocalTrack target)
+      {
+         if(PLATFORM.SlantRangeTo(target) < fireRange)
+         {
+            if(PLATFORM.Weapon("missile").FireSalvo(target, 1))
+            {
+               writeln("fire_succeed");
+               return true;
+            }
+            writeln("fire_fall");
+            return false;
+         }
+         return false;
+      }
+      end_script
+      
+     
+evaluation_interval ready 10 sec
+state ready
+   next_state state1
+        return fire(target1);
+   end_next_state
+end_state
+
+evaluation_interval state1 10 sec
+state state1
+  next_state state2
+       return find();
+  end_next_state
+
+  next_state state3
+       return find1();
+  end_next_state
+end_state
+
+evaluation_interval state2 10 sec
+state state2
+  next_state state3
+       return find();
+  end_next_state
+end_state
+
+evaluation_interval state3 10 sec
+state state3
+  next_state state1
+       return find();
+  end_next_state
+end_state
+
+那上面需要输出的txt来说 ready state1、2、3 都是对应的时间节点 其中的函数时原子行为 其中的判断 比如return返回值如果时false的则继续再ready 只有是ture才会下一步
+请你生成对应的qt工程 
